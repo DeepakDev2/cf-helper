@@ -27,6 +27,8 @@ const AUTH_TOKEN = process.env.AUTH_TOKEN || '';
 const ENC_KEY_HEX = process.env.ENC_KEY || '';
 const DATABASE_URL = process.env.DATABASE_URL || '';
 const REDIS_URL = process.env.REDIS_URL || '';
+const JUDGE_URL = process.env.JUDGE_URL || 'http://127.0.0.1:8080';
+const JUDGE_TOKEN = process.env.JUDGE_TOKEN || '';
 
 if (AUTH_TOKEN.length < 16) {
   fatal('AUTH_TOKEN missing or too short (min 16 chars). See .env.example');
@@ -40,6 +42,9 @@ if (!DATABASE_URL) {
 if (!REDIS_URL) {
   fatal('REDIS_URL missing. Example: redis://localhost:6379');
 }
+if (JUDGE_TOKEN.length < 16) {
+  fatal('JUDGE_TOKEN missing or too short (min 16 chars). Generate: openssl rand -hex 32');
+}
 
 const DATA_DIR = path.join(__dirname, '..', 'data');
 const SESSION_FILE = path.join(DATA_DIR, 'session.enc.json');
@@ -51,6 +56,8 @@ module.exports = {
   ENC_KEY: Buffer.from(ENC_KEY_HEX, 'hex'),
   DATABASE_URL,
   REDIS_URL,
+  JUDGE_URL,
+  JUDGE_TOKEN,
   DATA_DIR,
   SESSION_FILE,
 };

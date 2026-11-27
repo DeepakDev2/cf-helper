@@ -27,5 +27,23 @@ services:
       timeout: 3s
       retries: 15
 
+  judge:
+    build: ./cf-helper-judge
+    # Dev-only: the web server runs on the host, so publish on localhost.
+    # When the web app moves into compose/cloud, drop this port mapping.
+    ports:
+      - "127.0.0.1:8080:8080"
+    env_file:
+      - ./cf-helper-server/.env   # provides JUDGE_TOKEN
+    environment:
+      PORT: "8080"
+    read_only: true
+    tmpfs:
+      - /work:size=96m,mode=1777,exec
+      - /tmp:size=16m
+    mem_limit: 1.5g
+    pids_limit: 256
+    restart: unless-stopped
+
 volumes:
   pgdata:

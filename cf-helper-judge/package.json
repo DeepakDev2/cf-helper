@@ -1,0 +1,13 @@
+{
+  "name": "cf-helper-judge",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Sandboxed code execution service for cf-helper.",
+  "main": "judge.js",
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "express": "^4.21.2"
+  }
+}

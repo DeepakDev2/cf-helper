@@ -9,6 +9,7 @@ const cfSessionRouter = require('./routes/cfSession');
 const pasteSessionRouter = require('./routes/pasteSession');
 const problemsRouter = require('./routes/problems');
 const problemPageRouter = require('./routes/problemPage');
+const runRouter = require('./routes/run');
 
 function createApp() {
   const app = express();
@@ -24,6 +25,7 @@ function createApp() {
 
   app.use('/api/cf-session', cfSessionRouter);
   app.use('/api/problems', problemsRouter);
+  app.use('/', runRouter); // POST /api/run (same-origin enforced)
   app.use('/', pasteSessionRouter); // GET /paste + POST /api/cf-session/paste
   app.use('/', problemPageRouter); // GET /problems/:contestId/:index
 
@@ -34,6 +36,12 @@ function createApp() {
       maxAge: '7d',
       immutable: true,
     })
+  );
+
+  // Bundled assets (editor.js built by esbuild - npm run build:editor)
+  app.use(
+    '/assets',
+    express.static(path.join(__dirname, '..', 'public'), { maxAge: '7d', immutable: true })
   );
 
   app.use((_req, res) => res.status(404).json({ error: 'not found' }));
