@@ -1,0 +1,47 @@
+'use strict';
+
+// /api/cf-session routes. All require Bearer auth (applied router-wide).
+
+const express = require('express');
+const { requireAuth } = require('../middleware/auth');
+const { sanitizeCookies } = require('../lib/validation');
+const { saveSession, loadSession, deleteSession } = require('../lib/sessionStore');
+const { verifySession } = require('../lib/cfClient');
+
+const router = express.Router();
+router.use(requireAuth);
+
+// Store a fresh session (called by the extension).
+router.post('/', (req, res) => {
+  const cookies = sanitizeCookies(req.body && req.body.cookies);
+  if (!cookies) return res.status(400).json({ error: 'invalid payload' });
+  const savedAt = new Date().toISOString();
+  saveSession({ cookies, savedAt });
+  res.json({ ok: true, stored: cookies.length, savedAt });
+});
+
+// Is a session stored? (no cookie values exposed)
+router.get('/status', (_req, res) => {
+  const s = loadSession();
+  if (!s) return res.json({ connected: false });
+  res.json({ connected: true, savedAt: s.savedAt, cookieCount: s.cookies.length });
+});
+
+// Prove the session is alive by loading the CF homepage with it.
+router.get('/verify', async (_req, res) => {
+  const s = loadSession();
+  if (!s) return res.status(404).json({ error: 'no session stored' });
+  try {
+    res.json(await verifySession(s.cookies));
+  } catch {
+    res.status(502).json({ error: 'could not reach codeforces' });
+  }
+});
+
+// Wipe the stored session.
+router.delete('/', (_req, res) => {
+  deleteSession();
+  res.json({ ok: true });
+});
+
+module.exports = router;

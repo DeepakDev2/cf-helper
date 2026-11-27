@@ -30,7 +30,13 @@ async function syncCookies() {
 
   const cookies = await chrome.cookies.getAll({ domain: "codeforces.com" });
   if (!cookies.some((c) => c.name === "JSESSIONID")) {
-    return { ok: false, error: "Not logged in to Codeforces in this browser." };
+    return {
+      ok: false,
+      error:
+        cookies.length === 0
+          ? "No Codeforces cookies visible at all. Are you logged in on codeforces.com in THIS browser profile?"
+          : `Found ${cookies.length} CF cookie(s) but no JSESSIONID - session likely expired. Log in again on codeforces.com.`,
+    };
   }
 
   // Send only name/value pairs - nothing else is needed server-side.

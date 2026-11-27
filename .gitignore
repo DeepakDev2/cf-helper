@@ -1,0 +1,3 @@
+# Never commit tokens or secrets
+PAT.txt
+.env

@@ -1,0 +1,36 @@
+'use strict';
+
+// Express app assembly. Kept separate from server.js so tests can
+// build the app without binding a port.
+
+const express = require('express');
+const cfSessionRouter = require('./routes/cfSession');
+const pasteSessionRouter = require('./routes/pasteSession');
+
+function createApp() {
+  const app = express();
+  app.disable('x-powered-by');
+  app.use(express.json({ limit: '256kb' }));
+
+  // Dev helper: sets a trivial cookie on localhost so we can test whether
+  // the extension's chrome.cookies API can see anything at all.
+  app.get('/dev/set-test-cookie', (_req, res) => {
+    res.setHeader('Set-Cookie', 'cfh_test=hello; Path=/; SameSite=Lax');
+    res.send('test cookie set - now run the console snippet');
+  });
+
+  app.use('/api/cf-session', cfSessionRouter);
+  app.use('/', pasteSessionRouter); // GET /paste + POST /api/cf-session/paste
+
+  app.use((_req, res) => res.status(404).json({ error: 'not found' }));
+
+  // Generic error handler - never leak internals.
+  // eslint-disable-next-line no-unused-vars
+  app.use((err, _req, res, _next) => {
+    res.status(err.status || 500).json({ error: 'request failed' });
+  });
+
+  return app;
+}
+
+module.exports = { createApp };
