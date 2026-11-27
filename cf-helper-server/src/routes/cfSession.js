@@ -12,24 +12,24 @@ const router = express.Router();
 router.use(requireAuth);
 
 // Store a fresh session (called by the extension).
-router.post('/', (req, res) => {
+router.post('/', async (req, res) => {
   const cookies = sanitizeCookies(req.body && req.body.cookies);
   if (!cookies) return res.status(400).json({ error: 'invalid payload' });
   const savedAt = new Date().toISOString();
-  saveSession({ cookies, savedAt });
+  await saveSession({ cookies, savedAt });
   res.json({ ok: true, stored: cookies.length, savedAt });
 });
 
 // Is a session stored? (no cookie values exposed)
-router.get('/status', (_req, res) => {
-  const s = loadSession();
+router.get('/status', async (_req, res) => {
+  const s = await loadSession();
   if (!s) return res.json({ connected: false });
   res.json({ connected: true, savedAt: s.savedAt, cookieCount: s.cookies.length });
 });
 
-// Prove the session is alive by loading the CF homepage with it.
+// Prove the session is alive by hitting an auth-only CF page with it.
 router.get('/verify', async (_req, res) => {
-  const s = loadSession();
+  const s = await loadSession();
   if (!s) return res.status(404).json({ error: 'no session stored' });
   try {
     res.json(await verifySession(s.cookies));
@@ -39,8 +39,8 @@ router.get('/verify', async (_req, res) => {
 });
 
 // Wipe the stored session.
-router.delete('/', (_req, res) => {
-  deleteSession();
+router.delete('/', async (_req, res) => {
+  await deleteSession();
   res.json({ ok: true });
 });
 

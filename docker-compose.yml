@@ -1,0 +1,31 @@
+# Local dev infrastructure for cf-helper.
+# Dev-only credentials - production uses managed PG/Redis with real secrets.
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: cfh
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-cfh-dev-only}
+      POSTGRES_DB: cfhelper
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cfh -d cfhelper"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+volumes:
+  pgdata:

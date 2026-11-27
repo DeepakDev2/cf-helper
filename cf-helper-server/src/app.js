@@ -3,9 +3,12 @@
 // Express app assembly. Kept separate from server.js so tests can
 // build the app without binding a port.
 
+const path = require('path');
 const express = require('express');
 const cfSessionRouter = require('./routes/cfSession');
 const pasteSessionRouter = require('./routes/pasteSession');
+const problemsRouter = require('./routes/problems');
+const problemPageRouter = require('./routes/problemPage');
 
 function createApp() {
   const app = express();
@@ -20,7 +23,18 @@ function createApp() {
   });
 
   app.use('/api/cf-session', cfSessionRouter);
+  app.use('/api/problems', problemsRouter);
   app.use('/', pasteSessionRouter); // GET /paste + POST /api/cf-session/paste
+  app.use('/', problemPageRouter); // GET /problems/:contestId/:index
+
+  // KaTeX bundled locally (no CDN): /vendor/katex/katex.min.css etc.
+  app.use(
+    '/vendor/katex',
+    express.static(path.join(__dirname, '..', 'node_modules', 'katex', 'dist'), {
+      maxAge: '7d',
+      immutable: true,
+    })
+  );
 
   app.use((_req, res) => res.status(404).json({ error: 'not found' }));
 

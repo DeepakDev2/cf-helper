@@ -25,12 +25,20 @@ loadEnv(path.join(__dirname, '..', '.env'));
 const PORT = parseInt(process.env.PORT || '8787', 10);
 const AUTH_TOKEN = process.env.AUTH_TOKEN || '';
 const ENC_KEY_HEX = process.env.ENC_KEY || '';
+const DATABASE_URL = process.env.DATABASE_URL || '';
+const REDIS_URL = process.env.REDIS_URL || '';
 
 if (AUTH_TOKEN.length < 16) {
   fatal('AUTH_TOKEN missing or too short (min 16 chars). See .env.example');
 }
 if (!/^[0-9a-fA-F]{64}$/.test(ENC_KEY_HEX)) {
   fatal('ENC_KEY must be 64 hex chars (32 bytes). Generate: openssl rand -hex 32');
+}
+if (!DATABASE_URL) {
+  fatal('DATABASE_URL missing. Format: postgres://USER:PASSWORD@HOST:5432/cfhelper');
+}
+if (!REDIS_URL) {
+  fatal('REDIS_URL missing. Example: redis://localhost:6379');
 }
 
 const DATA_DIR = path.join(__dirname, '..', 'data');
@@ -41,6 +49,8 @@ module.exports = {
   PORT,
   EXPECTED_TOKEN: Buffer.from(AUTH_TOKEN, 'utf8'),
   ENC_KEY: Buffer.from(ENC_KEY_HEX, 'hex'),
+  DATABASE_URL,
+  REDIS_URL,
   DATA_DIR,
   SESSION_FILE,
 };

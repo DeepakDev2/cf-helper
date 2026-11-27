@@ -92,7 +92,7 @@ router.get('/paste', (_req, res) => {
   res.type('html').send(PAGE);
 });
 
-router.post('/api/cf-session/paste', (req, res) => {
+router.post('/api/cf-session/paste', async (req, res) => {
   const m = (req.get('authorization') || '').match(/^Bearer\s+(.+)$/i);
   const provided = m ? Buffer.from(m[1].trim(), 'utf8') : Buffer.alloc(0);
   const ok =
@@ -104,7 +104,7 @@ router.post('/api/cf-session/paste', (req, res) => {
   if (!cookies) return res.status(400).json({ error: 'invalid cookie header' });
 
   const savedAt = new Date().toISOString();
-  saveSession({ cookies, savedAt });
+  await saveSession({ cookies, savedAt });
   res.json({ ok: true, stored: cookies.length, savedAt });
 });
 

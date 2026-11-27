@@ -4,12 +4,32 @@
 // verifySession today; submit/login flows build on this later.
 
 const CF_SETTINGS = 'https://codeforces.com/settings/general';
+const CF_API = 'https://codeforces.com/api';
 const USER_AGENT =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 ' +
   '(KHTML, like Gecko) Chrome/126.0 Safari/537.36';
 
 function buildCookieHeader(cookies) {
   return cookies.map((c) => `${c.name}=${c.value}`).join('; ');
+}
+
+// Official public API: full problemset metadata + solve counts.
+// No auth needed. Throws on HTTP/API/timeout failure.
+async function fetchProblemset() {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 20000);
+  try {
+    const resp = await fetch(`${CF_API}/problemset.problems`, {
+      headers: { 'User-Agent': USER_AGENT },
+      signal: controller.signal,
+    });
+    if (!resp.ok) throw new Error(`CF API HTTP ${resp.status}`);
+    const body = await resp.json();
+    if (body.status !== 'OK') throw new Error('CF API returned an error');
+    return body.result; // { problems: [...], problemStatistics: [...] }
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 // Checks the session against an auth-only page:
@@ -38,4 +58,4 @@ async function verifySession(cookies) {
   }
 }
 
-module.exports = { verifySession, buildCookieHeader };
+module.exports = { verifySession, fetchProblemset, buildCookieHeader, USER_AGENT };
