@@ -1,0 +1,16 @@
+{
+  "name": "cf-helper-server",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Receives and stores your Codeforces session for your CP dashboard.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "express": "^4.21.2"
+  }
+}

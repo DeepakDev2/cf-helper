@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "CF Connect",
+  "version": "0.1.0",
+  "description": "Sends your Codeforces session cookies to your own CP dashboard so it can submit on your behalf.",
+  "permissions": ["cookies", "storage"],
+  "host_permissions": [
+    "https://codeforces.com/*",
+    "http://localhost/*",
+    "http://127.0.0.1/*"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "CF Connect"
+  },
+  "background": {
+    "service_worker": "background.js"
+  }
+}
