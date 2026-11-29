@@ -7,6 +7,9 @@
 // and the data payload is embedded as escaped JSON.
 
 const express = require('express');
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
 const {
   getProblemMeta,
   getStatement,
@@ -17,6 +20,12 @@ const { fetchProblemStatement } = require('../lib/problemStatement');
 const router = express.Router();
 
 const ID_RE = /^[A-Z][0-9]{0,2}$/;
+
+// Cache-bust the editor bundle by content hash, so long-lived immutable
+// caching never strands users on a stale build.
+const EDITOR_JS = path.join(__dirname, '..', '..', 'public', 'editor.js');
+const editorHash = () =>
+  crypto.createHash('sha1').update(fs.readFileSync(EDITOR_JS)).digest('hex').slice(0, 10);
 
 function errorPage(status, title) {
   return (req, res) =>
@@ -156,7 +165,7 @@ function renderProblemPage(meta, statement) {
   <script id="problem-data" type="application/json">${dataJson}</script>
   <script defer src="/vendor/katex/katex.min.js"></script>
   <script defer src="/vendor/katex/contrib/auto-render.min.js"></script>
-  <script defer src="/assets/editor.js"></script>
+  <script defer src="/assets/editor.js?v=${editorHash()}"></script>
   <script>
   document.addEventListener('DOMContentLoaded', () => {
     var data = JSON.parse(document.getElementById('problem-data').textContent);
