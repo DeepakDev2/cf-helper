@@ -284,10 +284,59 @@ function renderProblemPage(meta, statement) {
       editor.focus();
     });
 
-    document.getElementById('submit-btn').addEventListener('click', function () {
-      var toast = document.getElementById('toast');
-      toast.textContent = 'Submissions land in the next milestone - your draft is saved locally.';
-      setTimeout(function () { toast.textContent = ''; }, 4000);
+    // ---------- submit to codeforces ----------
+    var submitBtn = document.getElementById('submit-btn');
+
+    function renderSubmissionResult(j) {
+      var row = el('div', 'result-row');
+      var ok = j.verdictClass === 'verdict-accepted';
+      var head = el('div', 'verdict ' + (ok ? 'pass' : 'fail'),
+        (j.verdictText || 'Submitted') + (j.programType ? '  ·  ' + j.programType : ''));
+      row.appendChild(head);
+      var details = [];
+      if (j.timeMs != null) details.push(j.timeMs + ' ms');
+      if (j.memoryKb != null) details.push(Math.round(j.memoryKb / 1024) + ' MB');
+      if (details.length) row.appendChild(el('div', 'hint', details.join('  ·  ')));
+      if (j.submissionUrl) {
+        var a = el('a', 'cf-link', 'View submission on Codeforces ↗');
+        a.href = j.submissionUrl; a.target = '_blank'; a.rel = 'noopener noreferrer';
+        a.style.margin = '0 10px 8px'; a.style.display = 'inline-block';
+        row.appendChild(a);
+      }
+      results.appendChild(row);
+    }
+
+    submitBtn.addEventListener('click', function () {
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Judging...';
+      results.textContent = '';
+      results.appendChild(el('div', 'hint',
+        'Submitted to Codeforces - waiting for verdict (can take up to a minute)...'));
+      fetch('/api/submissions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contestId: meta.contestId, index: meta.index,
+          language: langSelect.value, code: editor.getValue(),
+        }),
+      })
+        .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+        .then(function (out) {
+          results.textContent = '';
+          if (!out.ok) {
+            results.appendChild(el('div', 'hint', 'Error: ' + (out.j.error || 'submit failed')));
+            return;
+          }
+          renderSubmissionResult(out.j);
+        })
+        .catch(function () {
+          results.textContent = '';
+          results.appendChild(el('div', 'hint', 'Request failed. Is the server up?'));
+        })
+        .finally(function () {
+          submitBtn.disabled = false;
+          submitBtn.textContent = 'Submit';
+        });
     });
 
     // ---------- run (Docker sandbox) ----------

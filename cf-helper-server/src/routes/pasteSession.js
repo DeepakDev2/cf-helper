@@ -69,7 +69,10 @@ const PAGE = `<!DOCTYPE html>
             "Content-Type": "application/json",
             "Authorization": "Bearer " + document.getElementById("token").value.trim(),
           },
-          body: JSON.stringify({ cookieHeader: document.getElementById("cookie").value }),
+          body: JSON.stringify({
+            cookieHeader: document.getElementById("cookie").value,
+            userAgent: navigator.userAgent,
+          }),
         });
         const body = await res.json();
         if (res.ok) {
@@ -103,8 +106,15 @@ router.post('/api/cf-session/paste', async (req, res) => {
   const cookies = parseCookieHeader(req.body && req.body.cookieHeader);
   if (!cookies) return res.status(400).json({ error: 'invalid cookie header' });
 
+  // Cloudflare's cf_clearance is bound to the browser UA - keep it so
+  // server-side requests look identical to the browser that logged in.
+  let userAgent = null;
+  if (typeof req.body.userAgent === 'string') {
+    userAgent = req.body.userAgent.replace(/[\x00-\x1f]/g, '').slice(0, 300);
+  }
+
   const savedAt = new Date().toISOString();
-  await saveSession({ cookies, savedAt });
+  await saveSession({ cookies, savedAt, userAgent });
   res.json({ ok: true, stored: cookies.length, savedAt });
 });
 

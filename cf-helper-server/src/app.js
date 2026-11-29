@@ -10,6 +10,7 @@ const pasteSessionRouter = require('./routes/pasteSession');
 const problemsRouter = require('./routes/problems');
 const problemPageRouter = require('./routes/problemPage');
 const runRouter = require('./routes/run');
+const submissionsRouter = require('./routes/submissions');
 
 function createApp() {
   const app = express();
@@ -26,6 +27,7 @@ function createApp() {
   app.use('/api/cf-session', cfSessionRouter);
   app.use('/api/problems', problemsRouter);
   app.use('/', runRouter); // POST /api/run (same-origin enforced)
+  app.use('/', submissionsRouter); // /api/submissions (same-origin enforced)
   app.use('/', pasteSessionRouter); // GET /paste + POST /api/cf-session/paste
   app.use('/', problemPageRouter); // GET /problems/:contestId/:index
 

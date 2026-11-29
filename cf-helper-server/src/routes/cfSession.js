@@ -15,8 +15,12 @@ router.use(requireAuth);
 router.post('/', async (req, res) => {
   const cookies = sanitizeCookies(req.body && req.body.cookies);
   if (!cookies) return res.status(400).json({ error: 'invalid payload' });
+  let userAgent = null;
+  if (req.body && typeof req.body.userAgent === 'string') {
+    userAgent = req.body.userAgent.replace(/[\x00-\x1f]/g, '').slice(0, 300);
+  }
   const savedAt = new Date().toISOString();
-  await saveSession({ cookies, savedAt });
+  await saveSession({ cookies, savedAt, userAgent });
   res.json({ ok: true, stored: cookies.length, savedAt });
 });
 

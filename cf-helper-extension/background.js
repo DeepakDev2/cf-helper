@@ -48,7 +48,7 @@ async function syncCookies() {
       "Content-Type": "application/json",
       Authorization: `Bearer ${token}`,
     },
-    body: JSON.stringify({ cookies: payload }),
+    body: JSON.stringify({ cookies: payload, userAgent: navigator.userAgent }),
   });
 
   if (!res.ok) {

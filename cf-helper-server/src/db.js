@@ -43,6 +43,21 @@ CREATE TABLE IF NOT EXISTS problem_statements (
   fetched_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (contest_id, idx)
 );
+
+-- Local history of CF submissions made through the app.
+CREATE TABLE IF NOT EXISTS submissions (
+  id                SERIAL PRIMARY KEY,
+  cf_submission_id  BIGINT,
+  contest_id        INT  NOT NULL,
+  idx               TEXT NOT NULL,
+  language          TEXT NOT NULL,
+  program_type      TEXT,
+  verdict           TEXT,
+  verdict_text      TEXT,
+  time_ms           INT,
+  memory_kb         INT,
+  submitted_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+);
 `;
 
 async function initDb() {

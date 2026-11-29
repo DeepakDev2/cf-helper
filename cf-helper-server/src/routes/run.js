@@ -15,31 +15,15 @@ const express = require('express');
 const { runCode, outputsMatch, LANGS } = require('../lib/runner');
 const { getStatement, saveStatement } = require('../lib/problemStore');
 const { fetchProblemStatement } = require('../lib/problemStatement');
+const { sameOriginOnly } = require('../middleware/sameOrigin');
 
 const router = express.Router();
 
 const MAX_CODE = 64 * 1024;
 const MAX_STDIN = 1024 * 1024;
 
-const ALLOWED_ORIGINS = new Set([
-  'http://localhost:8787',
-  'http://127.0.0.1:8787',
-]);
-
 // One execution at a time - keeps a buggy solution from starving the box.
 let busy = false;
-
-function sameOriginOnly(req, res, next) {
-  const origin = req.get('origin');
-  const fetchSite = req.get('sec-fetch-site');
-  if (origin && !ALLOWED_ORIGINS.has(origin)) {
-    return res.status(403).json({ error: 'forbidden origin' });
-  }
-  if (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'none') {
-    return res.status(403).json({ error: 'forbidden' });
-  }
-  next();
-}
 
 function parseTimeLimitSec(timeLimit) {
   const m = /([0-9]+(?:\.[0-9]+)?)\s*second/.exec(timeLimit || '');
