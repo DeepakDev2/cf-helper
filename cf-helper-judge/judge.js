@@ -206,6 +206,9 @@ app.post('/run', async (req, res) => {
       ? Math.min(body.timeLimitSec, 30)
       : 2;
   const diagnose = body.diagnose === true;
+  // Mirrors real judges (Codeforces defines ONLINE_JUDGE): skips templates'
+  // freopen/debug blocks. Toggleable per request; default on.
+  const onlineJudge = body.onlineJudge !== false;
 
   if (typeof code !== 'string' || code.length === 0 || code.length > MAX_CODE) {
     return res.status(400).json({ error: 'invalid code' });
@@ -230,7 +233,10 @@ app.post('/run', async (req, res) => {
     const asBytes = diagnose ? 0 : cfg.asBytes; // diagnose: no --as cap (ASan shadow), cgroup still caps physical RAM
 
     // Compile phase (C++/Java)
-    const compileCmd = diagnose ? cfg.compileDiagnose || cfg.compile : cfg.compile;
+    let compileCmd = diagnose ? cfg.compileDiagnose || cfg.compile : cfg.compile;
+    if (compileCmd && onlineJudge && language === 'cpp') {
+      compileCmd = compileCmd.replace(/^g\+\+ /, 'g++ -DONLINE_JUDGE ');
+    }
     if (compileCmd) {
       const c = await exec(
         `prlimit --as=${4 * 1024 * MB} --cpu=25 runuser -u ${RUN_USER} -- sh -c '${compileCmd}'`,

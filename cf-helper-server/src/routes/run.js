@@ -43,6 +43,7 @@ router.post('/api/run', sameOriginOnly, async (req, res) => {
   if (busy) return res.status(429).json({ error: 'another run is in progress' });
 
   const diagnose = body.diagnose === true;
+  const onlineJudge = body.onlineJudge !== false; // default: match real judges
 
   // samples mode requires a valid problem id
   const samplesMode = body.contestId !== undefined || body.index !== undefined;
@@ -79,13 +80,13 @@ router.post('/api/run', sameOriginOnly, async (req, res) => {
   busy = true;
   try {
     if (!samplesMode) {
-      const r = await runCode({ language, code, stdin: customStdin, diagnose });
+      const r = await runCode({ language, code, stdin: customStdin, diagnose, onlineJudge });
       return res.json(r);
     }
     const results = [];
     for (let i = 0; i < samples.length; i++) {
       const r = await runCode({
-        language, code, stdin: samples[i].input, timeLimitSec, diagnose,
+        language, code, stdin: samples[i].input, timeLimitSec, diagnose, onlineJudge,
       });
       results.push({
         sample: i + 1,

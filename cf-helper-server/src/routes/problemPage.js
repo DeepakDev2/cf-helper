@@ -102,8 +102,9 @@ function renderProblemPage(meta, statement) {
     .toolbar select, .toolbar button { font-size: 13px; padding: 5px 10px; border-radius: 6px;
       border: 1px solid var(--border); background: var(--bg); color: var(--fg); cursor: pointer; }
     .toolbar button:hover, .toolbar select:hover { border-color: var(--accent); }
+    #run-btn { margin-left: auto; }
     #submit-btn { background: var(--accent); color: #fff; border-color: var(--accent);
-                  font-weight: 600; margin-left: auto; }
+                  font-weight: 600; }
     #toast { font-size: 12px; color: var(--muted); margin-left: 8px; }
     .statusbar { padding: 4px 12px; font-size: 11px; color: var(--muted);
                  border-top: 1px solid var(--border); flex-shrink: 0; }
@@ -125,6 +126,15 @@ function renderProblemPage(meta, statement) {
                 background: var(--bg-soft); border-top: 1px solid var(--border); }
     .diag { display: flex; gap: 4px; align-items: center; font-size: 12px; color: var(--muted);
             cursor: pointer; }
+    .menu-wrap { position: relative; }
+    #menu-btn { font-size: 16px; line-height: 1; padding: 4px 10px; font-weight: 700; }
+    .menu { position: absolute; top: 36px; right: 0; z-index: 50; min-width: 210px;
+            background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.18); padding: 6px; }
+    .menu.hidden { display: none; }
+    .menu-item { display: flex; gap: 8px; align-items: center; padding: 7px 10px;
+                 font-size: 13px; border-radius: 6px; cursor: pointer; color: var(--fg); }
+    .menu-item:hover { background: var(--bg-soft); }
     .errline { padding: 6px 10px; font-size: 12px; border-top: 1px solid var(--border);
                font-family: ui-monospace, Menlo, monospace; color: #cf222e; }
     [data-theme="dark"] .errline { color: #f85149; }
@@ -142,13 +152,21 @@ function renderProblemPage(meta, statement) {
           <option value="java">Java 17</option>
           <option value="javascript">JavaScript (Node)</option>
         </select>
-        <button id="theme-toggle" type="button">Dark</button>
-        <button id="lock-btn" type="button" title="Fix the divider where it is">Lock split</button>
         <label class="diag" title="Compile with ASan/UBSan (C++): catches out-of-bounds & UB with exact line numbers. Slower.">
           <input type="checkbox" id="diag-toggle" checked> Diagnostics
         </label>
         <button id="run-btn" type="button">Run</button>
         <button id="submit-btn" type="button">Submit</button>
+        <div class="menu-wrap">
+          <button id="menu-btn" type="button" aria-label="Options">⋮</button>
+          <div id="menu" class="menu hidden">
+            <label class="menu-item"><input type="checkbox" id="menu-dark"> Dark mode</label>
+            <label class="menu-item"><input type="checkbox" id="menu-lock"> Lock split</label>
+            <label class="menu-item" title="Compile C++ with -DONLINE_JUDGE like real judges - skips freopen/debug blocks in templates">
+              <input type="checkbox" id="menu-oj" checked> ONLINE_JUDGE (C++)
+            </label>
+          </div>
+        </div>
         <span id="toast"></span>
       </div>
       <div id="editor"></div>
@@ -238,8 +256,21 @@ function renderProblemPage(meta, statement) {
       });
     });
 
-    // ---------- theme ----------
-    var toggle = document.getElementById('theme-toggle');
+    // ---------- options menu ----------
+    var menuBtn = document.getElementById('menu-btn');
+    var menu = document.getElementById('menu');
+    menuBtn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      menu.classList.toggle('hidden');
+    });
+    document.addEventListener('click', function (e) {
+      if (!menu.classList.contains('hidden') && !menu.contains(e.target)) {
+        menu.classList.add('hidden');
+      }
+    });
+
+    // ---------- theme (menu: Dark mode) ----------
+    var menuDark = document.getElementById('menu-dark');
     var theme = new URLSearchParams(location.search).get('theme')
       || localStorage.getItem('cfh-theme')
       || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
@@ -247,12 +278,12 @@ function renderProblemPage(meta, statement) {
     function applyTheme(t) {
       theme = t;
       document.body.setAttribute('data-theme', t);
-      toggle.textContent = t === 'dark' ? 'Light' : 'Dark';
+      menuDark.checked = (t === 'dark');
       localStorage.setItem('cfh-theme', t);
       if (editor) editor.setDark(t === 'dark');
     }
-    toggle.addEventListener('click', function () {
-      applyTheme(theme === 'dark' ? 'light' : 'dark');
+    menuDark.addEventListener('change', function () {
+      applyTheme(menuDark.checked ? 'dark' : 'light');
     });
 
     // ---------- editor (right pane) ----------
@@ -348,7 +379,14 @@ function renderProblemPage(meta, statement) {
         });
     });
 
-    // ---------- run (Docker sandbox) ----------
+    // ---------- ONLINE_JUDGE option (C++ only, affects local runs) ----------
+    var menuOj = document.getElementById('menu-oj');
+    menuOj.checked = localStorage.getItem('cfh:online-judge') !== '0'; // default on
+    menuOj.addEventListener('change', function () {
+      localStorage.setItem('cfh:online-judge', menuOj.checked ? '1' : '0');
+    });
+
+    // ---------- run (judge service) ----------
     var runBtn = document.getElementById('run-btn');
     var results = document.getElementById('run-results');
 
@@ -401,7 +439,8 @@ function renderProblemPage(meta, statement) {
 
     runBtn.addEventListener('click', function () {
       var body = { language: langSelect.value, code: editor.getValue(),
-                   diagnose: document.getElementById('diag-toggle').checked };
+                   diagnose: document.getElementById('diag-toggle').checked,
+                   onlineJudge: document.getElementById('menu-oj').checked };
       var custom = document.getElementById('custom-input').value;
       if (custom.trim()) {
         body.stdin = custom;
@@ -443,7 +482,6 @@ function renderProblemPage(meta, statement) {
     // ---------- split panes: drag, persist, lock ----------
     var gutter = document.getElementById('gutter');
     var layout = document.querySelector('.layout');
-    var lockBtn = document.getElementById('lock-btn');
     var rightPane = document.getElementById('right-pane');
     var runPanel = document.getElementById('run-panel');
     var vGutter = document.getElementById('v-gutter');
@@ -455,13 +493,14 @@ function renderProblemPage(meta, statement) {
     if (savedH) runPanel.style.flexBasis = savedH;
 
     var locked = localStorage.getItem('cfh:split-lock') === '1';
+    var menuLock = document.getElementById('menu-lock');
     function applyLock() {
       gutter.classList.toggle('locked', locked);
-      lockBtn.textContent = locked ? 'Unlock split' : 'Lock split';
+      menuLock.checked = locked;
       localStorage.setItem('cfh:split-lock', locked ? '1' : '0');
     }
-    lockBtn.addEventListener('click', function () {
-      locked = !locked;
+    menuLock.addEventListener('change', function () {
+      locked = menuLock.checked;
       applyLock();
     });
     applyLock();

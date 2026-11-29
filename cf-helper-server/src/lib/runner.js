@@ -11,7 +11,7 @@ const FETCH_TIMEOUT_MS = 45_000;
 
 // Never throws on judge-side failure: returns an EE (evaluator error)
 // verdict instead, so routes can always respond with a verdict shape.
-async function runCode({ language, code, stdin = '', timeLimitSec = 2, diagnose = false }) {
+async function runCode({ language, code, stdin = '', timeLimitSec = 2, diagnose = false, onlineJudge = true }) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
   try {
@@ -21,7 +21,7 @@ async function runCode({ language, code, stdin = '', timeLimitSec = 2, diagnose 
         'Content-Type': 'application/json',
         'x-judge-token': JUDGE_TOKEN,
       },
-      body: JSON.stringify({ language, code, stdin, timeLimitSec, diagnose }),
+      body: JSON.stringify({ language, code, stdin, timeLimitSec, diagnose, onlineJudge }),
       signal: controller.signal,
     });
     if (!resp.ok) {

@@ -17,10 +17,52 @@ import { python, pythonLanguage } from '@codemirror/lang-python';
 import { java, javaLanguage } from '@codemirror/lang-java';
 import { javascript, javascriptLanguage } from '@codemirror/lang-javascript';
 import { oneDark } from '@codemirror/theme-one-dark';
-import { syntaxHighlighting, defaultHighlightStyle, bracketMatching } from '@codemirror/language';
+import { syntaxHighlighting, defaultHighlightStyle, bracketMatching, indentUnit, indentOnInput } from '@codemirror/language';
 import { closeBrackets, autocompletion, completeFromList, snippetCompletion, startCompletion } from '@codemirror/autocomplete';
 
 const lightTheme = syntaxHighlighting(defaultHighlightStyle);
+
+// ---------- smart Enter ----------
+// Pure text logic, identical across languages:
+//  - Enter copies the current line's leading whitespace
+//  - lines ending in { ( [ or : (python) indent one unit deeper
+//  - Enter between a matched pair like {|} expands into three lines
+const INDENT = '    ';
+const CLOSE_FOR = { '{': '}', '(': ')', '[': ']' };
+
+function smartNewline(view) {
+  const state = view.state;
+  const pos = state.selection.main.head;
+  const line = state.doc.lineAt(pos);
+
+  const beforeCursor = line.text.slice(0, pos - line.from);
+  const baseIndent = (beforeCursor.match(/^[ \t]*/) || [''])[0];
+  const charBefore = pos > 0 ? state.doc.sliceString(pos - 1, pos) : '';
+  const charAfter = pos < state.doc.length ? state.doc.sliceString(pos, pos + 1) : '';
+
+  // Case 3: {|} -> {\n<indent+unit>|\n<indent>}
+  if (CLOSE_FOR[charBefore] === charAfter) {
+    const inner = '\n' + baseIndent + INDENT;
+    view.dispatch({
+      changes: { from: pos, insert: inner + '\n' + baseIndent },
+      selection: { anchor: pos + inner.length },
+      scrollIntoView: true,
+      userEvent: 'input',
+    });
+    return true;
+  }
+
+  // Cases 1-2: copy indent, +1 unit after an opener/colon
+  const extra = /[{(\[:]\s*$/.test(beforeCursor) ? INDENT : '';
+  const insert = '\n' + baseIndent + extra;
+  view.dispatch({
+    changes: { from: pos, insert },
+    selection: { anchor: pos + insert.length },
+    scrollIntoView: true,
+    userEvent: 'input',
+  });
+  return true;
+}
 
 // ---------- per-language completion lists ----------
 
@@ -159,9 +201,16 @@ function create(parent, opts) {
       closeBrackets(),
       autocompletion({ icons: true, maxRenderedChunks: 50 }),
       EditorView.lineWrapping,
+      indentUnit.of(INDENT), // 4 spaces everywhere: templates, Tab, auto-indent agree
+      indentOnInput(), // typing } etc. snaps the line back out a level
       langComp.of(langExt()),
       themeComp.of(themeExt()),
-      keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
+      keymap.of([
+        { key: 'Enter', run: smartNewline }, // before defaultKeymap: wins Enter
+        ...defaultKeymap,
+        ...historyKeymap,
+        indentWithTab,
+      ]),
       EditorView.updateListener.of((u) => {
         if (u.docChanged && opts.onChange) opts.onChange(u.state.doc.toString());
       }),
@@ -191,4 +240,4 @@ function create(parent, opts) {
   };
 }
 
-globalThis.CFEditor = { create, startCompletion };
+globalThis.CFEditor = { create, startCompletion, _smartNewline: smartNewline };
