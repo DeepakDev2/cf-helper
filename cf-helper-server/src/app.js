@@ -11,6 +11,7 @@ const problemsRouter = require('./routes/problems');
 const problemPageRouter = require('./routes/problemPage');
 const runRouter = require('./routes/run');
 const submissionsRouter = require('./routes/submissions');
+const problemListRouter = require('./routes/problemList');
 
 function createApp() {
   const app = express();
@@ -29,6 +30,7 @@ function createApp() {
   app.use('/', runRouter); // POST /api/run (same-origin enforced)
   app.use('/', submissionsRouter); // /api/submissions (same-origin enforced)
   app.use('/', pasteSessionRouter); // GET /paste + POST /api/cf-session/paste
+  app.use('/', problemListRouter); // GET /problems
   app.use('/', problemPageRouter); // GET /problems/:contestId/:index
 
   // KaTeX bundled locally (no CDN): /vendor/katex/katex.min.css etc.

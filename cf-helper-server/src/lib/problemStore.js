@@ -19,16 +19,16 @@ async function saveProblemset({ syncedAt, problems }) {
     // for ~11k rows (avoids text[][] serialization quirks and the
     // 65535 bind-parameter limit).
     await client.query(
-      `INSERT INTO problems (contest_id, idx, name, rating, tags, solved_count)
+      `INSERT INTO problems (contest_id, idx, name, rating, tags, solved_count, contest_time, contest_name)
        SELECT t."contestId", t."index", t.name, t.rating,
               COALESCE(
                 (SELECT array_agg(x) FROM jsonb_array_elements_text(t.tags) AS x),
                 '{}'
               ),
-              t."solvedCount"
+              t."solvedCount", t."contestTime", t."contestName"
        FROM jsonb_to_recordset($1::jsonb)
          AS t("contestId" int, "index" text, name text, rating int,
-              tags jsonb, "solvedCount" int)`,
+              tags jsonb, "solvedCount" int, "contestTime" bigint, "contestName" text)`,
       [JSON.stringify(problems)]
     );
     await client.query(
@@ -60,12 +60,17 @@ async function getProblemset() {
 }
 
 const SORT_SQL = {
-  newest: 'contest_id DESC, idx ASC',
-  rating: 'rating ASC NULLS LAST, contest_id DESC',
-  solvedCount: 'solved_count DESC, contest_id DESC',
+  // 'newest' = real contest start time (contest IDs only roughly track time)
+  newest: {
+    desc: 'p.contest_time DESC NULLS LAST, p.contest_id DESC, p.idx ASC',
+    asc: 'p.contest_time ASC NULLS LAST, p.contest_id ASC, p.idx ASC',
+  },
+  rating: { desc: 'p.rating DESC NULLS LAST, p.contest_id DESC', asc: 'p.rating ASC NULLS LAST, p.contest_id DESC' },
+  solvedCount: { desc: 'p.solved_count DESC, p.contest_id DESC', asc: 'p.solved_count ASC, p.contest_id DESC' },
+  name: { desc: 'p.name DESC, p.contest_id DESC', asc: 'p.name ASC, p.contest_id DESC' },
 };
 
-// opts: { minRating, maxRating, tags: [], q, sort, page, limit }
+// opts: { minRating, maxRating, tags: [], q, sort, dir, page, limit }
 async function queryProblems(opts) {
   const syncedAt = await getSyncedAt();
   if (!syncedAt) return null; // not synced yet -> caller returns 503
@@ -81,36 +86,58 @@ async function queryProblems(opts) {
 
   if (opts.minRating != null) {
     params.push(opts.minRating);
-    where.push(`rating >= $${params.length}`);
+    where.push(`p.rating >= $${params.length}`);
   }
   if (opts.maxRating != null) {
     params.push(opts.maxRating);
-    where.push(`rating <= $${params.length}`);
+    where.push(`p.rating <= $${params.length}`);
   }
   if (opts.tags && opts.tags.length) {
     params.push(opts.tags);
-    where.push(`tags @> $${params.length}::text[]`); // AND semantics
+    where.push(`p.tags @> $${params.length}::text[]`); // AND semantics
   }
   if (opts.q) {
     // Escape LIKE wildcards in user input; exact code match uses the raw value.
     const escaped = opts.q.replace(/[\\%_]/g, (c) => '\\' + c);
     params.push(escaped, opts.q);
     where.push(
-      `(name ILIKE '%' || $${params.length - 1} || '%' ESCAPE '\\'
-        OR (contest_id::text || idx) = $${params.length})`
+      `(p.name ILIKE '%' || $${params.length - 1} || '%' ESCAPE '\\'
+        OR (p.contest_id::text || p.idx) = $${params.length})`
     );
   }
 
-  const whereSql = where.length ? 'WHERE ' + where.join(' AND ') : '';
-  const sortSql = SORT_SQL[opts.sort] || SORT_SQL.newest;
+  // Status filter (OR within the group, AND with everything else).
+  // 'solved' = the tick (synced or manually marked); later/skip/none = the
+  // circle, which is purely the user's own planning state.
+  if (opts.statuses && opts.statuses.length) {
+    const conds = [];
+    for (const st of opts.statuses) {
+      if (st === 'solved') conds.push(`(s.contest_id IS NOT NULL OR ps.status = 'solved')`);
+      else if (st === 'later') conds.push(`ps.status = 'later'`);
+      else if (st === 'skip') conds.push(`ps.status = 'skip'`);
+      else if (st === 'none') conds.push(`ps.status IS NULL`);
+    }
+    if (conds.length) where.push('(' + conds.join(' OR ') + ')');
+  }
 
-  const countRes = await query(`SELECT count(*)::int AS n FROM problems ${whereSql}`, params);
+  const whereSql = where.length ? 'WHERE ' + where.join(' AND ') : '';
+  const sortEntry = SORT_SQL[opts.sort] || SORT_SQL.newest;
+  const sortSql = sortEntry[opts.dir === 'asc' ? 'asc' : 'desc'] || sortEntry.desc;
+  const fromSql = `FROM problems p
+    LEFT JOIN solved_problems s ON s.contest_id = p.contest_id AND s.idx = p.idx
+    LEFT JOIN problem_status ps ON ps.contest_id = p.contest_id AND ps.idx = p.idx`;
+
+  const countRes = await query(`SELECT count(*)::int AS n ${fromSql} ${whereSql}`, params);
 
   params.push(opts.limit, (opts.page - 1) * opts.limit);
   const rows = await query(
-    `SELECT contest_id AS "contestId", idx AS index, name, rating, tags,
-            solved_count AS "solvedCount"
-     FROM problems ${whereSql}
+    `SELECT p.contest_id AS "contestId", p.idx AS index, p.name, p.rating, p.tags,
+            p.solved_count AS "solvedCount", p.contest_time AS "contestTime",
+            p.contest_name AS "contestName",
+            ((s.contest_id IS NOT NULL) OR (ps.status = 'solved')) AS solved,
+            ps.status AS status
+     ${fromSql}
+     ${whereSql}
      ORDER BY ${sortSql}
      LIMIT $${params.length - 1} OFFSET $${params.length}`,
     params
@@ -127,15 +154,23 @@ async function queryProblems(opts) {
   return result;
 }
 
-// Single problem metadata (from the synced problemset).
+// Single problem metadata (from the synced problemset), plus this user's
+// relationship to it: synced = solved per CF, status = manual mark.
 async function getProblemMeta(contestId, index) {
   const r = await query(
-    `SELECT contest_id AS "contestId", idx AS index, name, rating, tags,
-            solved_count AS "solvedCount"
-     FROM problems WHERE contest_id = $1 AND idx = $2`,
+    `SELECT p.contest_id AS "contestId", p.idx AS index, p.name, p.rating, p.tags,
+            p.solved_count AS "solvedCount", p.contest_name AS "contestName",
+            (s.contest_id IS NOT NULL) AS synced,
+            ps.status
+     FROM problems p
+     LEFT JOIN solved_problems s ON s.contest_id = p.contest_id AND s.idx = p.idx
+     LEFT JOIN problem_status ps ON ps.contest_id = p.contest_id AND ps.idx = p.idx
+     WHERE p.contest_id = $1 AND p.idx = $2`,
     [contestId, index]
   );
-  return r.rows[0] || null;
+  const row = r.rows[0];
+  if (!row) return null;
+  return { ...row, solved: row.synced || row.status === 'solved' };
 }
 
 // Cached statement (immutable once fetched).

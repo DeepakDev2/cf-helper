@@ -24,6 +24,30 @@ CREATE INDEX IF NOT EXISTS problems_newest_idx  ON problems (contest_id DESC, id
 CREATE INDEX IF NOT EXISTS problems_solved_idx  ON problems (solved_count DESC);
 CREATE INDEX IF NOT EXISTS problems_tags_gin    ON problems USING GIN (tags);
 
+-- True chronological ordering comes from the contest's real start time,
+-- not the contest ID (IDs are assigned at contest creation, not run time).
+ALTER TABLE problems ADD COLUMN IF NOT EXISTS contest_time BIGINT;
+ALTER TABLE problems ADD COLUMN IF NOT EXISTS contest_name TEXT;
+CREATE INDEX IF NOT EXISTS problems_time_idx ON problems (contest_time DESC NULLS LAST, contest_id DESC);
+
+-- Problems the user has solved (synced from CF user.status API).
+CREATE TABLE IF NOT EXISTS solved_problems (
+  contest_id INT  NOT NULL,
+  idx        TEXT NOT NULL,
+  solved_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (contest_id, idx)
+);
+
+-- Manual per-problem marks from the list page (skip / do-later / solved
+-- for problems CF's API doesn't know about). Synced solves win over these.
+CREATE TABLE IF NOT EXISTS problem_status (
+  contest_id INT  NOT NULL,
+  idx        TEXT NOT NULL,
+  status     TEXT NOT NULL CHECK (status IN ('solved', 'later', 'skip')),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (contest_id, idx)
+);
+
 CREATE TABLE IF NOT EXISTS cf_sessions (
   id         SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
   ciphertext JSONB NOT NULL,

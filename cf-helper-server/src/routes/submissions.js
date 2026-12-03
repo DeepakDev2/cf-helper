@@ -10,6 +10,8 @@ const { submitSolution, pollVerdict, CfError } = require('../lib/cfSubmit');
 const { sameOriginOnly } = require('../middleware/sameOrigin');
 const { LANGS } = require('../lib/runner');
 const { query } = require('../db');
+const { setMeta } = require('../lib/solvedSync');
+const cache = require('../lib/cache');
 
 const router = express.Router();
 
@@ -43,6 +45,18 @@ router.post('/api/submissions', sameOriginOnly, async (req, res) => {
       source: code,
     });
     const final = await pollVerdict(session, { contestId, index });
+
+    // Learn the handle once; mark Accepted problems solved instantly.
+    if (final.handle) await setMeta('cf_handle', final.handle);
+    if (final.verdict === 'OK') {
+      await query(
+        'INSERT INTO solved_problems (contest_id, idx) VALUES ($1, $2) ON CONFLICT DO NOTHING',
+        [contestId, index]
+      );
+      // CF proving "solved" supersedes any manual skip/later mark
+      await query('DELETE FROM problem_status WHERE contest_id = $1 AND idx = $2', [contestId, index]);
+      await cache.incr('ps:version'); // list badges refresh immediately
+    }
 
     await query(
       `INSERT INTO submissions

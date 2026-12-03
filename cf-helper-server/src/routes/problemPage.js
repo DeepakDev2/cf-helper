@@ -126,6 +126,28 @@ function renderProblemPage(meta, statement) {
                 background: var(--bg-soft); border-top: 1px solid var(--border); }
     .diag { display: flex; gap: 4px; align-items: center; font-size: 12px; color: var(--muted);
             cursor: pointer; }
+    .status-wrap { position: relative; display: inline-flex; align-items: center; }
+    .status-badge { width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--border);
+                    background: transparent; color: var(--muted); display: inline-flex;
+                    align-items: center; justify-content: center; cursor: pointer; padding: 0; }
+    .status-badge.st-solved { background: #1a7f37; border-color: #1a7f37; color: #fff; }
+    .status-badge.st-later  { background: #b26a00; border-color: #b26a00; color: #fff; }
+    .status-badge.st-skip   { background: #6b7280; border-color: #6b7280; color: #fff; }
+    .status-menu { position: absolute; left: 0; top: 24px; z-index: 60; background: var(--bg);
+                   border: 1px solid var(--border); border-radius: 8px;
+                   box-shadow: 0 8px 24px rgba(0,0,0,.18); padding: 4px; min-width: 140px;
+                   display: flex; flex-direction: column; }
+    .status-menu.hidden { display: none; }
+    .status-menu button { display: flex; align-items: center; gap: 8px; background: none; border: 0;
+                          padding: 6px 10px; font-size: 13px; color: var(--fg);
+                          border-radius: 6px; cursor: pointer; text-align: left; white-space: nowrap; }
+    .status-menu button:hover { background: var(--bg-soft); }
+    .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+    .dot.st-solved { background: #1a7f37; } .dot.st-later { background: #b26a00; }
+    .dot.st-skip { background: #6b7280; } .dot.st-none { border: 1px solid var(--muted); }
+    .solved-tick { display: inline-flex; align-items: center; justify-content: center;
+                   width: 17px; height: 17px; border-radius: 4px;
+                   background: #1a7f37; color: #fff; margin-left: 8px; vertical-align: 2px; }
     .menu-wrap { position: relative; }
     #menu-btn { font-size: 16px; line-height: 1; padding: 4px 10px; font-weight: 700; }
     .menu { position: absolute; top: 36px; right: 0; z-index: 50; min-width: 210px;
@@ -203,15 +225,79 @@ function renderProblemPage(meta, statement) {
 
     // ---------- statement (left pane) ----------
     var root = document.getElementById('statement-root');
-    root.appendChild(el('h1', null, statement.title));
+    var titleEl = el('h1', null, statement.title);
+    root.appendChild(titleEl);
     var metaRow = el('div', 'meta-row');
     var rating = el('span', 'pill rating', meta.rating != null ? String(meta.rating) : 'unrated');
     rating.style.background = ratingColor(meta.rating);
     metaRow.appendChild(rating);
     metaRow.appendChild(el('span', 'pill', meta.solvedCount.toLocaleString() + ' solved'));
     meta.tags.forEach(function (t) { metaRow.appendChild(el('span', 'pill', t)); });
-    var link = el('a', 'cf-link', 'Open on Codeforces ↗');
+    var link = el('a', 'cf-link',
+      meta.contestName ? meta.contestId + ' · ' + meta.contestName + ' ↗' : 'Open on Codeforces ↗');
     link.href = statement.url; link.target = '_blank'; link.rel = 'noopener noreferrer';
+
+    // ---------- problem status control (same model as the list page) ----------
+    var STATUS_ICONS = {
+      solved: '<svg viewBox="0 0 16 16" width="11" height="11"><path fill="currentColor" d="M6.5 12.2 2.8 8.5l1.4-1.4 2.3 2.3 5.5-5.5 1.4 1.4z"/></svg>',
+      later: '<svg viewBox="0 0 16 16" width="11" height="11"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 4.6V8l2.4 2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
+      skip: '<svg viewBox="0 0 16 16" width="11" height="11"><path d="M4.2 4.2l7.6 7.6M11.8 4.2l-7.6 7.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
+      none: ''
+    };
+    var statusState = meta.status || null;   // manual mark (the circle)
+    var syncedSolved = !!meta.synced;        // CF-proven solve (the tick)
+    var tickEl = el('span', 'solved-tick');
+    tickEl.innerHTML = STATUS_ICONS.solved;
+    tickEl.title = 'Solved';
+    titleEl.appendChild(tickEl);
+    function refreshTick() {
+      tickEl.style.display = (syncedSolved || statusState === 'solved') ? 'inline-flex' : 'none';
+    }
+    refreshTick();
+
+    var statusWrap = el('span', 'status-wrap');
+    var sBadge = el('button', 'status-badge st-' + (statusState || 'none'));
+    sBadge.type = 'button';
+    sBadge.title = 'Set status';
+    sBadge.innerHTML = STATUS_ICONS[statusState || 'none'];
+    var sMenu = el('span', 'status-menu hidden');
+    [['solved', 'Solved'], ['later', 'Do it later'], ['skip', 'Skip'], ['', 'Clear status']]
+      .forEach(function (pair) {
+        var b = el('button', null, pair[1]);
+        b.type = 'button';
+        var dot = document.createElement('i');
+        dot.className = 'dot st-' + (pair[0] || 'none');
+        b.insertBefore(dot, b.firstChild);
+        b.addEventListener('click', function () {
+          sMenu.classList.add('hidden');
+          fetch('/api/problem-status', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contestId: meta.contestId, index: meta.index, status: pair[0] || null,
+            }),
+          })
+            .then(function (r) { return r.json(); })
+            .then(function (j) {
+              if (!j.ok) return;
+              statusState = pair[0] || null;
+              sBadge.className = 'status-badge st-' + (statusState || 'none');
+              sBadge.innerHTML = STATUS_ICONS[statusState || 'none'];
+              refreshTick();
+            })
+            .catch(function () {});
+        });
+        sMenu.appendChild(b);
+      });
+    sBadge.addEventListener('click', function (e) {
+      e.stopPropagation();
+      sMenu.classList.toggle('hidden');
+    });
+    document.addEventListener('click', function () { sMenu.classList.add('hidden'); });
+    statusWrap.appendChild(sBadge);
+    statusWrap.appendChild(sMenu);
+    metaRow.appendChild(statusWrap);
+
     metaRow.appendChild(link);
     root.appendChild(metaRow);
     root.appendChild(el('div', 'limits', statement.timeLimit + '  ·  ' + statement.memoryLimit));

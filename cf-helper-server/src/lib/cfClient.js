@@ -32,6 +32,30 @@ async function fetchProblemset() {
   }
 }
 
+// contestId -> { time, name }, for true chronological ordering + display.
+// (Contest IDs are assigned at creation time, not run time, so they are
+// only approximately chronological.)
+async function fetchContests() {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 20000);
+  try {
+    const resp = await fetch(`${CF_API}/contest.list?gym=false`, {
+      headers: { 'User-Agent': USER_AGENT },
+      signal: controller.signal,
+    });
+    if (!resp.ok) throw new Error(`CF API HTTP ${resp.status}`);
+    const body = await resp.json();
+    if (body.status !== 'OK') throw new Error('CF API returned an error');
+    const map = new Map();
+    for (const c of body.result) {
+      map.set(c.id, { time: c.startTimeSeconds || null, name: c.name || null });
+    }
+    return map;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 // Checks the session against an auth-only page:
 //   logged in  -> 200
 //   anonymous  -> 302 redirect to /enter
@@ -58,4 +82,22 @@ async function verifySession(cookies) {
   }
 }
 
-module.exports = { verifySession, fetchProblemset, buildCookieHeader, USER_AGENT };
+// Public API: a user's submissions (no auth needed). Paginated.
+async function fetchUserStatus(handle, from, count) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 20000);
+  try {
+    const resp = await fetch(
+      `${CF_API}/user.status?handle=${encodeURIComponent(handle)}&from=${from}&count=${count}`,
+      { headers: { 'User-Agent': USER_AGENT }, signal: controller.signal }
+    );
+    if (!resp.ok) throw new Error(`CF API HTTP ${resp.status}`);
+    const body = await resp.json();
+    if (body.status !== 'OK') throw new Error('CF API returned an error');
+    return body.result;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+module.exports = { verifySession, fetchProblemset, fetchContests, fetchUserStatus, buildCookieHeader, USER_AGENT };

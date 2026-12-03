@@ -18,7 +18,8 @@ const router = express.Router();
 router.use(requireAuth);
 
 const MAX_LIMIT = 100;
-const SORTS = ['newest', 'rating', 'solvedCount'];
+const SORTS = ['newest', 'rating', 'solvedCount', 'name'];
+const FILTERABLE_STATUS = ['solved', 'later', 'skip', 'none'];
 
 function parseRating(raw, name) {
   if (raw === undefined) return { value: null };
@@ -47,11 +48,19 @@ router.get('/', async (req, res) => {
     : [];
   const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 100) : '';
   const sort = SORTS.includes(req.query.sort) ? req.query.sort : 'newest';
+  const dir = req.query.dir === 'asc' ? 'asc' : 'desc';
   const page = clampInt(req.query.page, 1, 1, 100000);
   const limit = clampInt(req.query.limit, 50, 1, MAX_LIMIT);
+  const rawStatus = Array.isArray(req.query.status)
+    ? req.query.status
+    : req.query.status ? [req.query.status] : [];
+  const statuses = rawStatus
+    .flatMap((v) => String(v).split(','))
+    .map((s) => s.trim())
+    .filter((s) => FILTERABLE_STATUS.includes(s));
 
   const result = await queryProblems({
-    minRating: min.value, maxRating: max.value, tags, q, sort, page, limit,
+    minRating: min.value, maxRating: max.value, tags, q, sort, dir, page, limit, statuses,
   });
   if (!result) return res.status(503).json({ error: 'problemset not synced yet' });
   res.json(result);

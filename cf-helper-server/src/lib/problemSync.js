@@ -5,8 +5,10 @@
 // Politeness: one API call per sync, 60s cooldown between syncs,
 // concurrent calls deduped onto a single in-flight request.
 
-const { fetchProblemset } = require('./cfClient');
+const { fetchProblemset, fetchContests } = require('./cfClient');
 const { saveProblemset, getProblemset } = require('./problemStore');
+const { syncSolved } = require('./solvedSync');
+const cache = require('./cache');
 
 const SYNC_COOLDOWN_MS = 60_000;
 const AUTO_SYNC_INTERVAL_MS = 30 * 60_000;
@@ -23,6 +25,7 @@ async function syncProblemset() {
 
   inFlight = (async () => {
     const result = await fetchProblemset();
+    const contests = await fetchContests();
 
     const solvedByKey = new Map();
     for (const st of result.problemStatistics) {
@@ -36,6 +39,8 @@ async function syncProblemset() {
       rating: p.rating ?? null,
       tags: p.tags || [],
       solvedCount: solvedByKey.get(`${p.contestId}:${p.index}`) ?? 0,
+      contestTime: contests.get(p.contestId)?.time ?? null,
+      contestName: contests.get(p.contestId)?.name ?? null,
     }));
 
     const syncedAt = new Date().toISOString();
@@ -51,8 +56,12 @@ async function syncProblemset() {
 }
 
 function startAutoSync() {
-  syncProblemset().catch(() => {}); // warm cache on boot; failure is non-fatal
-  const t = setInterval(() => syncProblemset().catch(() => {}), AUTO_SYNC_INTERVAL_MS);
+  const tick = () =>
+    syncProblemset()
+      .then((r) => (r.ok ? syncSolved().then((s) => { if (s.ok) return cache.incr('ps:version'); }) : null))
+      .catch(() => {});
+  tick(); // warm caches on boot; failures are non-fatal
+  const t = setInterval(tick, AUTO_SYNC_INTERVAL_MS);
   t.unref(); // never keep the process alive just for syncing
 }
 
